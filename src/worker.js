@@ -9,67 +9,36 @@ function xmlEscape(value) {
     .replace(/'/g, "&apos;");
 }
 
-function pairedUrl(ukPath) {
-  const path = ukPath === "/" ? "" : ukPath;
-  const uk = `${ORIGIN}${path}`;
-  const en = `${ORIGIN}/en${path}`;
-  return `<url>
-  <loc>${xmlEscape(uk)}</loc>
-  <xhtml:link rel="alternate" hreflang="uk" href="${xmlEscape(uk)}" />
-  <xhtml:link rel="alternate" hreflang="en" href="${xmlEscape(en)}" />
-  <xhtml:link rel="alternate" hreflang="x-default" href="${xmlEscape(uk)}" />
-</url>
-<url>
-  <loc>${xmlEscape(en)}</loc>
-  <xhtml:link rel="alternate" hreflang="uk" href="${xmlEscape(uk)}" />
-  <xhtml:link rel="alternate" hreflang="en" href="${xmlEscape(en)}" />
-  <xhtml:link rel="alternate" hreflang="x-default" href="${xmlEscape(uk)}" />
-</url>`;
+// Сторінки статичного сайту promedia.report (репозиторій promedia-news, main-site/static)
+// і мови, якими кожна з них уже існує. Новини, проєкти й «Про нас» живуть на власних
+// піддоменах зі своїми sitemap, тож сюди не потрапляють: раніше тут були /projects/…,
+// /contacts і /en/projects/…, які давали 404 або переадресацію (Search Console, 30.11.2026).
+// З'явилася нова сторінка чи мова — допишіть її сюди.
+const PAGES = [
+  { path: "/", langs: ["uk", "en", "crh", "de", "pl", "fr"] },
+  { path: "/support/", langs: ["uk", "en", "crh", "de", "pl", "fr"] },
+  { path: "/donation-offer/", langs: ["uk", "en", "crh", "de"] },
+  { path: "/privacy-policy/", langs: ["uk", "en", "crh", "de"] }
+];
+
+function pageUrl(lang, path) {
+  return `${ORIGIN}${lang === "uk" ? "" : `/${lang}`}${path}`;
 }
 
-async function projectPaths() {
-  const fallback = [
-    "/projects/category/community",
-    "/projects/category/consulting",
-    "/projects/category/guide",
-    "/projects/category/instrument",
-    "/projects/category/moderation",
-    "/projects/category/research",
-    "/projects/category/training",
-    "/projects/community-development-guide",
-    "/projects/community-development-webinars",
-    "/projects/DWAkademie",
-    "/projects/expanding-frontline-media-audiences",
-    "/projects/fact-checking-for-investigators",
-    "/projects/finzvitmedia",
-    "/projects/gongadzeprize",
-    "/projects/innovative-content",
-    "/projects/journalism-program-ranking",
-    "/projects/map-of-ukrainian-media-communities",
-    "/projects/media-atlas",
-    "/projects/summer-basic-video-lab"
-  ];
-
-  try {
-    const response = await fetch(`${ORIGIN}/projects`, { cf: { cacheTtl: 3600, cacheEverything: true } });
-    if (!response.ok) return fallback;
-    const html = await response.text();
-    const found = [...html.matchAll(/href=["'](?:https:\/\/promedia\.report)?(\/projects\/(?:category\/)?[^"'?#]+)["']/gi)]
-      .map((match) => match[1])
-      .filter((path) => /^\/projects\/(?:category\/)?[A-Za-z0-9-]+$/.test(path));
-    return [...new Set([...fallback, ...found])].sort();
-  } catch {
-    return fallback;
-  }
+function pageEntries({ path, langs }) {
+  const alternates = langs.map((l) => `  <xhtml:link rel="alternate" hreflang="${l}" href="${xmlEscape(pageUrl(l, path))}" />`).join("\n");
+  return langs.map((l) => `<url>
+  <loc>${xmlEscape(pageUrl(l, path))}</loc>
+${alternates}
+  <xhtml:link rel="alternate" hreflang="x-default" href="${xmlEscape(pageUrl("uk", path))}" />
+</url>`).join("\n");
 }
 
-async function sitemap() {
-  const staticPaths = ["/", "/projects", "/contacts", "/privacy-policy"];
-  const paths = [...staticPaths, ...await projectPaths()];
+function sitemap() {
   return `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"
         xmlns:xhtml="http://www.w3.org/1999/xhtml">
-${paths.map(pairedUrl).join("\n")}
+${PAGES.map(pageEntries).join("\n")}
 </urlset>
 `;
 }
@@ -93,7 +62,7 @@ Sitemap: ${ORIGIN}/sitemap.xml
     }
 
     if (url.pathname === "/sitemap.xml") {
-      return new Response(await sitemap(), {
+      return new Response(sitemap(), {
         headers: {
           "Content-Type": "application/xml; charset=utf-8",
           "Cache-Control": "public, max-age=3600"
