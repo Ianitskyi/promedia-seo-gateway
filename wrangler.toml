@@ -9,3 +9,11 @@ zone_name = "promedia.report"
 [[routes]]
 pattern = "promedia.report/sitemap.xml"
 zone_name = "promedia.report"
+
+[[routes]]
+pattern = "promedia.report/llms.txt"
+zone_name = "promedia.report"
+
+[[routes]]
+pattern = "promedia.report/reuse*"
+zone_name = "promedia.report"
